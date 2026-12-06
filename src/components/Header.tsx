@@ -14,12 +14,14 @@ const NAV_ITEMS: Array<{
   id: DashboardViewMode;
   label: string;
   mobileLabel: string;
+  href: string;
   accentBorder: string;
 }> = [
-  { id: 'calendar', label: 'Calendar', mobileLabel: 'Calendar', accentBorder: 'border-[#B5D6EE]' },
-  { id: 'list', label: 'List View', mobileLabel: 'List', accentBorder: 'border-[#D3C6DF]' },
-  { id: 'broll', label: 'B-Roll Shots', mobileLabel: 'B-Roll', accentBorder: 'border-[#C7D5B5]' },
-  { id: 'brand-guide', label: 'Brand Guide', mobileLabel: 'Brand Guide', accentBorder: 'border-[#EEC7C9]' },
+  { id: 'index', label: 'Index', mobileLabel: 'Index', href: '#/', accentBorder: 'border-[#F2E59C]' },
+  { id: 'calendar', label: 'Calendar', mobileLabel: 'Calendar', href: '#/calendar', accentBorder: 'border-[#B5D6EE]' },
+  { id: 'list', label: 'List View', mobileLabel: 'List', href: '#/list', accentBorder: 'border-[#D3C6DF]' },
+  { id: 'broll', label: 'B-Roll Shots', mobileLabel: 'B-Roll', href: '#/broll', accentBorder: 'border-[#C7D5B5]' },
+  { id: 'brand-guide', label: 'Brand Guide', mobileLabel: 'Brand', href: '#/brand-guide', accentBorder: 'border-[#EEC7C9]' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -42,11 +44,14 @@ export const Header: React.FC<HeaderProps> = ({
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-15 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: OYT Primary Colour Logo Wordmark */}
-        <button
-          type="button"
-          onClick={onGoHome}
+        <a
+          href="#/"
+          onClick={(e) => {
+            e.preventDefault();
+            onGoHome();
+          }}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#27252B] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#27252B] cursor-pointer transition-opacity hover:opacity-95"
-          aria-label="OYT Content Calendar Home"
+          aria-label="OYT Content Studio Index"
         >
           <span className="font-editorial text-xl font-bold tracking-tight leading-none flex items-baseline">
             <span className="text-[#EEC7C9]">O</span>
@@ -72,7 +77,7 @@ export const Header: React.FC<HeaderProps> = ({
               fill="#C7D5B5"
             />
           </svg>
-        </button>
+        </a>
 
         {/* Zone 2: Clean single-line text navigation links */}
         <nav
@@ -82,10 +87,14 @@ export const Header: React.FC<HeaderProps> = ({
           {NAV_ITEMS.map((item) => {
             const isActive = !isDetailOpen && activeView === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => onSelectView(item.id)}
+                href={item.href}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectView(item.id);
+                }}
+                aria-current={isActive ? 'page' : undefined}
                 className={`py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer border-b-2 ${
                   isActive
                     ? `text-[#27252B] ${item.accentBorder}`
@@ -93,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 {item.label}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -120,10 +129,14 @@ export const Header: React.FC<HeaderProps> = ({
         {NAV_ITEMS.map((item) => {
           const isActive = !isDetailOpen && activeView === item.id;
           return (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => onSelectView(item.id)}
+              href={item.href}
+              onClick={(e) => {
+                e.preventDefault();
+                onSelectView(item.id);
+              }}
+              aria-current={isActive ? 'page' : undefined}
               className={`px-2 py-1 border-b-2 whitespace-nowrap cursor-pointer ${
                 isActive
                   ? `text-[#27252B] ${item.accentBorder}`
@@ -131,7 +144,7 @@ export const Header: React.FC<HeaderProps> = ({
               }`}
             >
               {item.mobileLabel}
-            </button>
+            </a>
           );
         })}
       </nav>

@@ -8,6 +8,7 @@ import { ContentListView } from './components/ContentListView';
 import { FilterBar } from './components/FilterBar';
 import { Header } from './components/Header';
 import { ImportModal } from './components/ImportModal';
+import { IndexPage } from './components/IndexPage';
 import { WhatsNextSummary } from './components/WhatsNextSummary';
 import type {
   ContentFilters,
@@ -36,11 +37,18 @@ import {
   parseSpreadsheetBuffer,
 } from './utils/spreadsheetParser';
 import {
+  buildHashRoute,
+  parseHashRoute,
+  SITE_INDEX_LINKS,
+} from './utils/hashRouter';
+import {
   loadBRollState,
   loadCalendarData,
+  loadWebsiteUrl,
   resetCalendarData,
   saveBRollState,
   saveCalendarData,
+  saveWebsiteUrl,
 } from './utils/storage';
 
 interface UploadFeedback {
@@ -60,24 +68,60 @@ const DEFAULT_FILTERS: ContentFilters = {
   dateTo: '',
 };
 
+function getInitialRouteState(): {
+  view: DashboardViewMode;
+  selectedPostId: string | null;
+  filters: ContentFilters;
+} {
+  if (typeof window === 'undefined') {
+    return { view: 'index', selectedPostId: null, filters: DEFAULT_FILTERS };
+  }
+  const hasExplicitHash = Boolean(window.location.hash && window.location.hash !== '#');
+  if (!hasExplicitHash) {
+    const searchParams = new URLSearchParams(window.location.search);
+    if (searchParams.get('autostart') === '1') {
+      return { view: 'calendar', selectedPostId: null, filters: DEFAULT_FILTERS };
+    }
+    return { view: 'index', selectedPostId: null, filters: DEFAULT_FILTERS };
+  }
+  const parsed = parseHashRoute(window.location.hash);
+  return {
+    view: parsed.view,
+    selectedPostId: parsed.selectedPostId,
+    filters: { ...DEFAULT_FILTERS, ...parsed.queryFilters },
+  };
+}
+
 export default function App() {
   const todayIso = useMemo(() => getTodayIso(), []);
+  const initialRoute = useMemo(() => getInitialRouteState(), []);
+
   const [calendarData, setCalendarData] = useState<StoredCalendarData>(() =>
     loadCalendarData()
   );
   const [brollState, setBRollState] = useState<StoredBRollState>(() =>
     loadBRollState(DEFAULT_REUSABLE_BROLL_SHOTS)
   );
-  const [viewMode, setViewMode] = useState<DashboardViewMode>('calendar');
-  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [websiteUrl, setWebsiteUrl] = useState<string>(() => loadWebsiteUrl());
+  const [viewMode, setViewMode] = useState<DashboardViewMode>(initialRoute.view);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(
+    initialRoute.selectedPostId
+  );
   const [openInEditMode, setOpenInEditMode] = useState(false);
-  const [filters, setFilters] = useState<ContentFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<ContentFilters>(initialRoute.filters);
   const [visibleMonth, setVisibleMonth] = useState(() =>
     getInitialCalendarMonth(calendarData.items, todayIso)
   );
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [feedback, setFeedback] = useState<UploadFeedback | null>(null);
+
+  const pushHash = (nextHash: string) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  };
 
   useEffect(() => {
     saveCalendarData(calendarData);
@@ -86,6 +130,26 @@ export default function App() {
   useEffect(() => {
     saveBRollState(brollState);
   }, [brollState]);
+
+  useEffect(() => {
+    saveWebsiteUrl(websiteUrl);
+  }, [websiteUrl]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      setOpenInEditMode(false);
+      setSelectedItemId(parsed.selectedPostId);
+      if (!parsed.selectedPostId) {
+        setViewMode(parsed.view);
+      }
+      if (Object.keys(parsed.queryFilters).length > 0) {
+        setFilters({ ...DEFAULT_FILTERS, ...parsed.queryFilters });
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   const allStatuses = useMemo(
     () => getAllStatuses(calendarData.items),
@@ -192,8 +256,9 @@ export default function App() {
       setSelectedItemId(null);
       setOpenInEditMode(false);
       setIsImportModalOpen(false);
-      if (viewMode === 'brand-guide') {
+      if (viewMode === 'brand-guide' || viewMode === 'index') {
         setViewMode('calendar');
+        pushHash('#/calendar');
       }
       setVisibleMonth(getInitialCalendarMonth(parsed.items, todayIso));
 
@@ -272,6 +337,7 @@ export default function App() {
     }));
     setSelectedItemId(newId);
     setOpenInEditMode(true);
+    pushHash(buildHashRoute({ postId: newId }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -300,6 +366,7 @@ export default function App() {
     });
     setSelectedItemId(null);
     setOpenInEditMode(false);
+    pushHash(buildHashRoute({ view: viewMode }));
     setFeedback({
       type: 'success',
       message: 'Post removed from your calendar.',
@@ -429,6 +496,7 @@ export default function App() {
   const handleSelectItem = (id: string) => {
     setOpenInEditMode(false);
     setSelectedItemId(id);
+    pushHash(buildHashRoute({ postId: id }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -436,14 +504,22 @@ export default function App() {
     setSelectedItemId(null);
     setOpenInEditMode(false);
     setViewMode(mode);
+    pushHash(buildHashRoute({ view: mode }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateFilteredList = (partialFilters: Partial<ContentFilters>) => {
+    const nextFilters: ContentFilters = { ...DEFAULT_FILTERS, ...partialFilters };
+    setSelectedItemId(null);
+    setOpenInEditMode(false);
+    setFilters(nextFilters);
+    setViewMode('list');
+    pushHash(buildHashRoute({ view: 'list', filters: partialFilters }));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenBrandGuide = () => {
-    setSelectedItemId(null);
-    setOpenInEditMode(false);
-    setViewMode('brand-guide');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    handleSelectNavView('brand-guide');
   };
 
   return (
@@ -452,11 +528,7 @@ export default function App() {
         activeView={viewMode}
         isDetailOpen={Boolean(selectedItem)}
         onSelectView={handleSelectNavView}
-        onGoHome={() => {
-          setSelectedItemId(null);
-          setOpenInEditMode(false);
-          setViewMode('calendar');
-        }}
+        onGoHome={() => handleSelectNavView('index')}
         onOpenImport={() => setIsImportModalOpen(true)}
       />
 
@@ -505,18 +577,23 @@ export default function App() {
             onBack={() => {
               setSelectedItemId(null);
               setOpenInEditMode(false);
+              pushHash(buildHashRoute({ view: viewMode }));
             }}
             onPrev={() => {
               if (selectedIndex > 0) {
+                const prevId = orderedForDetailNav[selectedIndex - 1].id;
                 setOpenInEditMode(false);
-                setSelectedItemId(orderedForDetailNav[selectedIndex - 1].id);
+                setSelectedItemId(prevId);
+                pushHash(buildHashRoute({ postId: prevId }));
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
             onNext={() => {
               if (selectedIndex >= 0 && selectedIndex < orderedForDetailNav.length - 1) {
+                const nextId = orderedForDetailNav[selectedIndex + 1].id;
                 setOpenInEditMode(false);
-                setSelectedItemId(orderedForDetailNav[selectedIndex + 1].id);
+                setSelectedItemId(nextId);
+                pushHash(buildHashRoute({ postId: nextId }));
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }
             }}
@@ -528,6 +605,27 @@ export default function App() {
             onAddChecklistTask={handleAddChecklistTask}
             onDeleteChecklistTask={handleDeleteChecklistTask}
             onOpenBrandGuide={handleOpenBrandGuide}
+          />
+        ) : viewMode === 'index' ? (
+          <IndexPage
+            items={calendarData.items}
+            upcomingItems={upcomingItems}
+            completedCount={completedCount}
+            meta={calendarData.meta}
+            filmedPostIds={brollState.filmedPostIds}
+            bankShots={brollState.bankShots}
+            websiteUrl={websiteUrl}
+            onChangeWebsiteUrl={setWebsiteUrl}
+            onNavigateView={(nextMode) => {
+              if (nextMode === 'calendar' || nextMode === 'list') {
+                setFilters(DEFAULT_FILTERS);
+              }
+              handleSelectNavView(nextMode);
+            }}
+            onNavigateFilteredList={handleNavigateFilteredList}
+            onSelectPost={handleSelectItem}
+            onCreateNewPost={handleCreateNewPost}
+            onOpenImport={() => setIsImportModalOpen(true)}
           />
         ) : viewMode === 'broll' ? (
           <BRollPage
@@ -558,7 +656,7 @@ export default function App() {
 
             <FilterBar
               viewMode={viewMode}
-              onChangeViewMode={setViewMode}
+              onChangeViewMode={(nextMode) => handleSelectNavView(nextMode)}
               filters={filters}
               onChangeFilters={setFilters}
               statuses={distinctStatusesInItems}
@@ -592,9 +690,23 @@ export default function App() {
       </main>
 
       <footer className="border-t border-[#E6E3DE] mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#7D7986]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-[#7D7986]">
           <span>On Your Terms (OYT.) · Customize your life on your terms.</span>
-          <span>All edits, B-roll progress &amp; Excel imports save automatically in your browser.</span>
+          <nav aria-label="Footer page links" className="flex flex-wrap items-center justify-center gap-4">
+            {SITE_INDEX_LINKS.map((link) => (
+              <a
+                key={link.id}
+                href={link.hash}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleSelectNavView(link.id);
+                }}
+                className="hover:text-[#27252B] transition-colors whitespace-nowrap"
+              >
+                {link.id === 'index' ? 'Index' : link.label}
+              </a>
+            ))}
+          </nav>
         </div>
       </footer>
 

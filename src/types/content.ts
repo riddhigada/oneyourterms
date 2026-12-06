@@ -62,7 +62,7 @@ export interface ContentFilters {
   dateTo: string;
 }
 
-export type DashboardViewMode = 'calendar' | 'list' | 'broll' | 'brand-guide';
+export type DashboardViewMode = 'index' | 'calendar' | 'list' | 'broll' | 'brand-guide';
 
 export type ImportMode = 'append' | 'replace';
 

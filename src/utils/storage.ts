@@ -135,3 +135,27 @@ export function saveBRollState(state: StoredBRollState): void {
   }
 }
 
+const WEBSITE_URL_STORAGE_KEY = 'oyt_github_website_url_v1';
+
+export function loadWebsiteUrl(): string {
+  try {
+    return window.localStorage.getItem(WEBSITE_URL_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveWebsiteUrl(url: string): void {
+  try {
+    const trimmed = url.trim();
+    if (!trimmed) {
+      window.localStorage.removeItem(WEBSITE_URL_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(WEBSITE_URL_STORAGE_KEY, trimmed);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+
